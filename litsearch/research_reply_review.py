@@ -30,7 +30,10 @@ _TEMPLATE_STYLE = """
  border:1px solid #9ab8b0;border-radius:6px;background:white;color:#163932;
  font:1rem/1.5 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 .note-template textarea:focus{outline:3px solid #9c4e00;outline-offset:2px}
-@media print{.note-template{display:none}}
+#copy-check{margin:.55em 0}
+#copy-check summary{font-variant-numeric:tabular-nums;text-wrap:balance}
+#copy-check a{display:inline-block;padding:.15em .3em}
+@media print{.note-template,#copy-check .jump-list{display:none}}
 """
 
 
@@ -235,7 +238,50 @@ def _locator_checks(groups):
     yield '</ol></details>'
 
 
-def _page(style, title, point, submissions, sources, question, groups, locations, stances, *, template_sources=None):
+def _copy_check(question):
+    """Count returns, not groups or possible pairs with notebook entries."""
+    existing = {ref for refs in question["existing"].values() for ref in refs}
+    missing = {f"{s['index']}.{i}": 1 for s in question["submissions"] for i in range(1, s["count"] + 1)}
+    total = len(missing)
+    for site in question["locations"]:
+        for refs in site["same_wording"]:
+            if existing.isdisjoint(refs):
+                # Returns alone share one template. Link its first occurrence in receipt order.
+                missing[refs[0]] = len(refs)
+                refs = refs[1:]
+            for ref in refs:
+                missing.pop(ref, None)
+    count = sum(missing.values())
+    return f"回传观察 {total} 条，本题笔记有同文 {total - count} 条，未见同文 {count} 条", missing
+
+
+def _copy_links(label, missing):
+    yield (f'<details id="copy-check"><summary>{label}</summary>'
+           '<p>逐条比对出处、位置、条件、观察和方向。同一条笔记可对应多条回传。'
+           '文字相同仍需核对材料编号、版本和取舍。</p>')
+    if missing:
+        yield ('<p>未见同文的记录可能已改写、放在别题或暂缓登记。</p>'
+               '<div class="jump-list"><p>点编号回查未见同文的记录。五项相同的回传只列首条。</p>')
+        refs = list(missing)
+        limit = 100
+        for start in range(0, len(refs), limit):
+            batch = refs[start:start + limit]
+            if len(refs) > limit:
+                end = f" 至 {batch[-1]}" if len(batch) > 1 else ""
+                yield f'<details><summary>回传 {batch[0]}{end}</summary>'
+            yield '<p>'
+            for ref in batch:
+                count = f"（共 {missing[ref]} 条）" if missing[ref] > 1 else ""
+                yield f'<a href="#ref-{ref}">{ref}</a>{count} '
+            yield '</p>'
+            if len(refs) > limit:
+                yield '</details>'
+        yield '</div>'
+    yield '</details>'
+
+
+def _page(style, title, point, submissions, sources, question, groups, locations, stances, *,
+          template_sources=None, copy_check=None):
     topic = h(point["question"])
     material_link = ""
     if template_sources is not None and question["returned"]:
@@ -254,6 +300,8 @@ def _page(style, title, point, submissions, sources, question, groups, locations
     yield _directions("原笔记", question["existing"], stances)
     yield _directions("本轮回传", question["returned"], stances)
     yield '</div>'
+    if copy_check:
+        yield from _copy_links(*copy_check)
     yield from _locator_checks(groups)
     yield ('<details class="meta"><summary>编号、核对方法和任务版本</summary>'
            '<p>点方向查看第一条例子。数字按记录计，含可能重复的摘录。请核对来源版本和独立性。'
@@ -315,14 +363,17 @@ def write_review(folder: Path, data: dict, study_id: str, current: dict, stances
         totals["combined_only"] += q["combined_only"]
         totals["same_wording"] += same
         totals["different_details"] += changed
+        copy_check = _copy_check(q) if note_templates and q["returned"] else None
         with (folder / q["page"]).open("x", encoding="utf-8") as stream:
             stream.writelines(_page(style, data["title"], point, submissions, sources, q, groups, locations, stances,
-                                    template_sources=template_sources))
+                                    template_sources=template_sources, copy_check=copy_check))
         if pages is not None:
             pages[uid] = q["page"]
         labels = [_signal(q)]
+        if copy_check:
+            labels.append(copy_check[0])
         if same:
-            labels.append(f"{same} 组五项同文")
+            labels.append(f"{same} 组五项同文" + ("（含回传之间的重复）" if copy_check else ""))
         if changed:
             labels.append(f"{changed} 处同位置记录有别")
         row = (f'<li><a href="{q["page"]}">{uid}　{h(point["question"])}</a>'

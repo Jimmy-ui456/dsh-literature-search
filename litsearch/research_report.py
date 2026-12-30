@@ -448,7 +448,7 @@ def write_report(folder: Path, data: dict, comparisons: dict, *, previous: dict 
                  replies: tuple[Path, ...] = (), versions: dict[str, str] | None = None,
                  brief_forms: bool = False, outline_review: dict | None = None,
                  review_lines: Path | bool = False, study_id: str | None = None, review_replies: bool = False,
-                 review_sources: bool = False, note_templates: bool = False) -> dict:
+                 review_sources: bool = False, note_templates: bool = False, line_form: bool = False) -> dict:
     sources = {m["id"]: m for m in data["materials"]}
     questions, notes = [], {}
     uses, owners = defaultdict(list), defaultdict(set)
@@ -492,7 +492,8 @@ def write_report(folder: Path, data: dict, comparisons: dict, *, previous: dict 
     if review_lines is not False:
         stale = {uid for uid, item in (judgments or {}).items() if item["stale"]}
         stale.update(uid for uid, pairs in comparisons.items() if any(pair["stale"] for pair in pairs))
-        line_review = write_lines(folder, data, study_id or digest(data), review_lines, summary, STANCES, _STYLE, stale)
+        line_review = write_lines(folder, data, study_id or digest(data), review_lines, summary, STANCES, _STYLE, stale,
+                                  review_sources=review_sources, line_form=line_form)
     sections = (_changes(changes, summary, judgments or {}, comparisons), line_review,
                 write_review(folder, outline_review, previous, data, STANCES, summary) if outline_review else "",
                 write_replies(folder, data, replies, STANCES, summary, versions,

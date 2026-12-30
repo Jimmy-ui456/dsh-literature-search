@@ -1,6 +1,6 @@
 {
   "name": "dsh-literature-search",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Literature search, table extraction and Word/Zotero citations for DeepSeek Harness.",
   "license": "MIT",
   "type": "module",

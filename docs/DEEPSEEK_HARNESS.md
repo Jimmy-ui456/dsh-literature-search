@@ -4,7 +4,7 @@
 
 ## 首次安装
 
-1. 从可信发布渠道取得 `dsh-literature-search-版本号.tgz`，将它放在固定位置，保持压缩状态。源码 ZIP、wheel 和 Python 的 `.tar.gz` 是其他发行文件。
+1. 从[插件正式版](https://github.com/Jimmy-ui456/dsh-literature-search/releases/latest)下载 `dsh-literature-search-版本号.tgz`，将它放在固定位置，保持压缩状态。源码 ZIP、wheel 和 Python 的 `.tar.gz` 是其他发行文件。
 2. 在 DSH 进入 **插件 → 添加插件旁的下拉菜单 → 安装第三方插件**。将这个 `.tgz` 的完整本机路径粘贴到“包名或地址”，路径外不加引号。
 3. 点击 **安装 → 立即启用**。在“已安装插件”中打开“文献检索与证据整理”，确认组件显示“运行中”。如果 DSH 提示重启，保存工作后重启。
 4. 在会话输入 `/literature`，或直接描述任务。会话需支持技能和命令执行。插件检测更新和安装均无需模型密钥。
@@ -24,6 +24,8 @@
 以上流程在 DSH `0.3.0-rc.3` 验证。其他插件的可更新性取决于各自来源，详见 [DSH 插件管理说明](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/boot/plugin-manager/README.zh.md)。
 
 ## 试用
+
+在插件详情的配置面板选择 **复制示例**，回到会话粘贴，按需替换课题、添加附件后再发送。复制只写入剪贴板。若系统限制剪贴板，面板会显示完整的命令和示例供手动复制。
 
 | 调用 | 示例 |
 | --- | --- |
@@ -55,6 +57,8 @@ py -3 -m venv $runtime
 第二条安装命令用于 PDF 表格、OCR 和 Windows Word 操作。OCR 还需要 Tesseract 及对应语言包。操作 Word 需要 Windows、Word 和 Zotero 插件。读取 BibTeX 另需 `bibtexparser>=2.1,<3` 和 `pylatexenc>=2.10,<3`。在 macOS 或 Linux 使用虚拟环境的 `bin/python`，跳过 `pywin32`。依赖版本以项目的 `pyproject.toml` 为准。
 
 ## 早期版本迁移
+
+使用 1.0.1 独立安装包或固定提交安装的用户，在插件页点击 **检查更新 → 立即更新** 即可升级。链接到本地文件夹的用户仍需在源目录更新。
 
 早期测试包 1.0.0 读取旧仓库，无法自行发现新地址。首次迁移请用独立仓库的正式安装包一次，之后由新插件检查更新。若从本地目录或 Git 安装，请先记录来源、备份配置，在插件页卸载旧插件再安装新包。不要手动覆盖链接目录。
 

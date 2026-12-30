@@ -8,6 +8,12 @@
   const VERSION = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/
   const text = {
     zh: {
+      start: '从一个示例开始', guide: '安装指南', copy: '复制示例', copied: '已复制',
+      hint: '复制到会话中，换成你的课题或附上文件，再发送。', paste: '已复制到剪贴板，粘贴到会话即可。',
+      manual: '无法访问剪贴板，请手动复制下方内容。',
+      search: '制定检索计划', searchPrompt: '为光子晶体光纤生成离线检索计划，列出英文关键词和计划文件位置。',
+      table: '提取论文表格', tablePrompt: '提取附件第 3 页的表格，保留单位、脚注和页码，导出 Excel 核对表。',
+      cite: '核对 Word 引文', citePrompt: '离线扫描附件中的方括号 DOI 引文，列出待核对项，保留 Word 原稿。',
       title: '版本更新', product: '文献检索与证据整理', current: '当前版本', check: '检查更新',
       update: '立即更新', close: '稍后提醒', checking: '正在检查 GitHub 发布版本…',
       available: '发现新版本', latest: '已是最新版本', empty: 'GitHub 暂无正式插件版本',
@@ -25,6 +31,12 @@
       download: '下载失败，已保留旧版。请检查 Git 和 GitHub 网络连接。',
     },
     en: {
+      start: 'Try an example', guide: 'Setup guide', copy: 'Copy', copied: 'Copied',
+      hint: 'Paste into a chat, change the topic or attach your files, then send.',
+      paste: 'Copied to the clipboard. Paste it into your chat.', manual: 'Select and copy the example below.',
+      search: 'Plan a search', searchPrompt: 'Create an offline search plan for photonic crystal fibers. Return the keywords and the plan file path.',
+      table: 'Extract a table', tablePrompt: 'Extract the table on page 3 of the attachment to Excel. Keep units, footnotes and page numbers.',
+      cite: 'Check citations', citePrompt: 'Scan bracketed DOI citations in the attached Word file offline. Flag items for review and keep the original.',
       title: 'Updates', product: 'Literature search', current: 'Installed version', check: 'Check for updates',
       update: 'Update now', close: 'Remind me later', checking: 'Checking GitHub releases…',
       available: 'New version available', latest: 'Up to date', empty: 'No stable plugin releases on GitHub yet',
@@ -232,24 +244,80 @@
               background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)',
               padding: 16, fontSize: 14, lineHeight: 1.6, overflowWrap: 'anywhere',
             }
+            const secondary = { color: 'var(--dsw-alias-label-secondary)', fontSize: 13 }
+            const link = (href, label) => h('a', {
+              href, target: '_blank', rel: 'noopener noreferrer', style: {
+                color: 'inherit', fontWeight: 500, textUnderlineOffset: 3, textDecoration: 'underline',
+              },
+            }, t(label))
             function Panel() {
               const { phase, busy, bundle, next } = useState()
+              const [feedback, report] = React.useState(null)
               const available = phase === 'available'
               const status = t(phase) + (available || phase === 'unsupported' || phase === 'linked' ? ' · v' + next : '')
-              return h('section', { style: card, 'aria-label': t('title') },
-                h('div', { style: { ...row, justifyContent: 'space-between' } },
-                  h('strong', null, t('title')),
-                  bundle && h('span', { style: { fontSize: 13 } }, t('current') + '  v' + bundle.version)),
-                h('div', { style: { ...row, marginTop: 12, marginBottom: 10 } },
-                  h('span', { role: 'status', style: { flex: '1 1 155px' } }, status),
-                  available && h('a', { href: HOME + '/releases/tag/dsh-v' + next, target: '_blank',
-                    rel: 'noopener noreferrer', style: { fontSize: 13, color: 'inherit', textDecoration: 'underline' } }, t('notes')),
-                  phase !== 'restart' && button('check', controller.check, false, busy),
-                  available && button('update', controller.upgrade, true, busy)),
-                busy && h('progress', { 'aria-label': status, style: { width: '100%', height: 5 } }),
-                h('div', { style: { color: 'var(--dsw-alias-label-secondary)', fontSize: 13 } },
-                  available && sourceKind(bundle) === 'local' && h('p', null, t('local')),
-                  t('schedule')))
+              const samples = [
+                ['search', '/literature-research', '#219489', 'M19 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M17 15l5 6'],
+                ['table', '/paper-data-extraction', '#5983CA', 'M3 4h18v16H3zM3 10h18M3 15h18M10 10v10'],
+                ['cite', '/word-zotero-citations', '#B97D38', 'M9 4H5v16h4M15 4h4v16h-4M9 12l2 2 4-5'],
+              ]
+              const sample = ([id, command, color, path]) => {
+                const value = command + ' ' + t(id + 'Prompt')
+                const result = feedback?.id === id ? feedback.status : null
+                async function copy() {
+                  try {
+                    await navigator.clipboard.writeText(value)
+                    report({ id, status: 'copied' })
+                  } catch {
+                    report({ id, status: 'manual' })
+                  }
+                }
+                return h('div', { key: id, style: {
+                  borderTop: '1px solid var(--dsw-alias-border-l2)', paddingBlock: 13,
+                } },
+                h('div', { style: { ...row, gap: 12, flexWrap: 'nowrap', alignItems: 'flex-start' } },
+                  h('div', { style: {
+                    display: 'grid', placeItems: 'center', width: 34, height: 34, flexShrink: 0,
+                    background: color + '18', borderRadius: 10, color,
+                  } }, h('svg', { width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none',
+                    stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round',
+                    'aria-hidden': true }, h('path', { d: path }))),
+                  h('div', { style: { flex: 1, minWidth: 0 } },
+                    h('div', { style: { ...row, gap: 6, justifyContent: 'space-between' } },
+                      h('strong', { style: { fontSize: 14 } }, t(id)),
+                      h('button', { type: 'button', onClick: copy, title: value,
+                        'aria-label': t('copy') + ' · ' + t(id),
+                        style: { font: 'inherit', fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                          border: '1px solid var(--dsw-alias-border-l2)', padding: '4px 10px', borderRadius: 8,
+                          background: 'var(--dsw-alias-bg-base)', color: 'inherit' } },
+                      t(result === 'copied' ? 'copied' : 'copy'))),
+                    h('div', { style: { ...secondary, marginTop: 3 } }, t(id + 'Prompt')),
+                    h('code', { style: { fontSize: 12, display: 'block', marginTop: 4, userSelect: 'all' } }, command))),
+                h('div', { role: 'status', style: { ...secondary, userSelect: 'text' } },
+                  result === 'manual' && h('div', { style: { marginTop: 8 } }, t('manual'),
+                    h('code', { style: { display: 'block', userSelect: 'all', whiteSpace: 'normal' } }, value)),
+                  result === 'copied' && h('div', { style: { marginTop: 8 } }, t('paste'))))
+              }
+              return h('section', { style: { ...card, padding: 0, minWidth: 0 }, 'aria-label': t('product') },
+                h('div', { style: { padding: '16px 18px 10px' } },
+                  h('div', { style: { ...row, justifyContent: 'space-between', marginBottom: 4 } },
+                    h('strong', { style: { fontSize: 16 } }, t('start')),
+                    h('span', { style: secondary }, link(HOME + '/blob/main/docs/DEEPSEEK_HARNESS.md', 'guide'))),
+                  h('div', { style: { ...secondary, marginBottom: 14 } }, t('hint')),
+                  ...samples.map(sample)),
+                h('div', { style: { padding: '14px 18px 16px', borderTop: '1px solid var(--dsw-alias-border-l2)' } },
+                  h('div', { style: row },
+                    h('strong', null, t('title')),
+                    bundle && h('span', { style: { ...secondary, fontVariantNumeric: 'tabular-nums' } },
+                      t('current') + '  v' + bundle.version)),
+                  h('div', { style: { ...row, marginBlock: 9 } },
+                    h('span', { role: 'status', style: { flex: '1 1 145px' } }, status),
+                    available && link(HOME + '/releases/tag/dsh-v' + next, 'notes'),
+                    phase !== 'restart' && button('check', controller.check, false, busy),
+                    available && button('update', controller.upgrade, true, busy)),
+                  busy && h('progress', { 'aria-label': status, style: { width: '100%', height: 5 } }),
+                  h('div', { style: secondary },
+                    available && sourceKind(bundle) === 'local' && h('div', null, t('local')),
+                    t('schedule'))))
             }
             function Notice() {
               const state = useState()

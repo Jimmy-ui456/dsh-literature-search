@@ -6,6 +6,7 @@ from html import escape as h
 from itertools import islice
 from pathlib import Path
 
+from .research_source_review import _locator
 from .synthesis import _save
 from .synthesis_plan import _text
 from .synthesis_sources import digest, read_json
@@ -150,14 +151,18 @@ def _navigation(points: list[dict]) -> tuple[dict, dict, dict]:
     return children, groups, group_for
 
 
-def _trace_list(slot: str, keys, kind: str | None) -> str:
+def _disclosure(slot: str, label: str, items: str) -> str:
     """Keep long lists on the page, including when printed with the screen control off."""
+    return (f'<input class="trace-toggle" type="checkbox" id="show-{slot}" aria-controls="list-{slot}">'
+            f'<label for="show-{slot}">{label}</label>'
+            f'<span class="trace-items" id="list-{slot}">{items}</span>')
+
+
+def _trace_list(slot: str, keys, kind: str | None) -> str:
     items = _links(kind, keys) if kind else "、".join(keys)
     if not _long_list(keys):
         return items
-    return (f'<input class="trace-toggle" type="checkbox" id="show-{slot}" aria-controls="list-{slot}">'
-            f'<label for="show-{slot}">显示全部 {len(keys)} 个编号</label>'
-            f'<span class="trace-items" id="list-{slot}">{items}</span>')
+    return _disclosure(slot, f"显示全部 {len(keys)} 个编号", items)
 
 
 def _basis(uid: str, link: dict, included: bool, group: int | None) -> str:
@@ -222,7 +227,43 @@ def _alternatives(line: dict, stances: dict, records: dict, origin: dict) -> str
             + "<br>".join(rows) + "</p>")
 
 
-def _page(packet: dict, stances: dict, style: str):
+def _cited_sources(packet: dict) -> dict:
+    """Index locators once per cited material, strictly within this reader's packet."""
+    cited = {key for line in packet["lines"] for key in line["notes"]}
+    by_note = {n["id"]: n["source"] for p in packet["points"] for n in p["observations"] if n["id"] in cited}
+    wanted = set(by_note.values())
+    found = {}
+    for item in packet["materials"]:
+        if item["id"] in wanted and (locator := _locator(item["citation"])):
+            found[item["id"]] = (locator, item["id"], item["citation"])
+    return {key: found[uid] for key, uid in by_note.items() if uid in found}
+
+
+def _source_hint(number: int, notes: list[str], index: dict) -> str:
+    if not index or len(notes) < 2:
+        return ""
+    groups = defaultdict(dict)
+    for key in notes:
+        if key in index:
+            locator, uid, citation = index[key]
+            groups[locator][uid] = citation
+    rows, keys = [], []
+    for (kind, _), sources in groups.items():
+        if len(set(sources.values())) < 2:
+            continue
+        keys.extend(sources)
+        label = "同一 DOI" if kind == "DOI" else "相同链接"
+        rows.append(f'{label}　{_links("source", sources)}')
+    if not rows:
+        return ""
+    items = "<br>".join(rows)
+    if _long_list(keys):
+        items = _disclosure(f"cited-{number}", f"查看 {len(rows)} 组，{len(keys)} 个出处编号", items)
+    return ('<p class="basis">本句出处写法不同。请核对文献和版本，确认是否共用样本。<br>'
+            + items + '</p>')
+
+
+def _page(packet: dict, stances: dict, style: str, review_sources: bool = False):
     yield ('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
            '<meta name="viewport" content="width=device-width,initial-scale=1">'
            f'<title>逐句回查 · {h(packet["title"])}</title><style>{style}{_TRACE_STYLE}</style><body>'
@@ -243,6 +284,7 @@ def _page(packet: dict, stances: dict, style: str):
                 records[group].append(note["id"])
                 origin[note["id"]] = group
     uses, mentions, sources = defaultdict(list), defaultdict(list), defaultdict(list)
+    citations = _cited_sources(packet) if review_sources else {}
     for i, (line, check) in enumerate(zip(packet["lines"], packet["checks"], strict=True), 1):
         for uid in line["points"]:
             uses[uid].append(i)
@@ -251,6 +293,7 @@ def _page(packet: dict, stances: dict, style: str):
         yield (f'<div class="note" id="line-{i}"><h3>{i}　{h(line["section"])}</h3>'
                f'<p>{h(line["text"]) or "（暂空）"}</p>{_warnings(check, stances, records)}'
                f'{_alternatives(line, stances, records, origin)}'
+               f'{_source_hint(i, line["notes"], citations)}'
                f'<p>对应问题　{_links("point", line["points"]) or "待补"}<br>'
                f'本句引用　{_links("note", line["notes"]) or "无"}</p></div>')
     yield ('</section><section id="points"><h2>问题和记录</h2>'
@@ -292,7 +335,8 @@ def _page(packet: dict, stances: dict, style: str):
 
 
 def write_lines(folder: Path, data: dict, study_id: str, request: Path | bool, summary: dict,
-                stances: dict, style: str, stale: set[str]) -> str:
+                stances: dict, style: str, stale: set[str], *, review_sources: bool = False,
+                line_form: bool = False) -> str:
     points = {p["id"]: p for p in data["points"]}
     notes = {n["id"]: (uid, n) for uid, p in points.items() for n in p["observations"]}
     plan = _request(request, study_id, points, notes)
@@ -305,8 +349,15 @@ def write_lines(folder: Path, data: dict, study_id: str, request: Path | bool, s
     _save(sub / "lines.json", plan)
     _save(sub / "packet.json", packet)
     with (sub / "index.html").open("w", encoding="utf-8") as output:
-        output.writelines(_page(packet, stances, style))
+        output.writelines(_page(packet, stances, style, review_sources))
     summary["review_lines"] = {**counts, "request": digest(plan)}
+    editor = ""
+    if line_form:
+        from .research_line_form import write_form
+
+        write_form(sub / "edit.html", packet, stances)
+        summary["line_form"] = "review/edit.html"
+        editor = '<a href="review/edit.html">离线填写逐句清单</a>'
     return ('<section id="review-lines"><h2>逐句回查</h2>'
             f'<p>共 {counts["lines"]} 条，{counts["pending"]} 条待补原句，{counts["unmapped"]} 条未关联问题。'
             f'{counts["gaps"]} 条涉及材料缺口，{counts["omitted"]} 条有整类方向未列。'
@@ -314,5 +365,6 @@ def write_lines(folder: Path, data: dict, study_id: str, request: Path | bool, s
             '<p class="meta">给审阅者的材料含指定问题的全部观察。先核对范围和分享权限。'
             '整理者的逐题判断可作起点，标题、摘要和建议请换成实际原句后再查。</p>'
             '<div class="links"><a href="review/index.html">打开逐句回查页</a>'
+            f'{editor}'
             '<a href="review/lines.json">可编辑清单</a><a href="review/packet.json">审阅材料 JSON</a>'
             '</div></section>')

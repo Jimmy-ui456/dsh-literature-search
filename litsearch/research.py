@@ -286,8 +286,10 @@ def _previous(folder: Path) -> tuple[dict, dict]:
 def prepare(out: Path, *, study: Path, previous: Path | None = None, runs: tuple[Path, ...] = (),
             briefs: bool = False, replies: tuple[Path, ...] = (), brief_forms: bool = False,
             outline_review: Path | bool = False, review_lines: Path | bool = False, review_replies: bool = False,
-            review_sources: bool = False, note_templates: bool = False) -> dict:
+            review_sources: bool = False, note_templates: bool = False, line_form: bool = False) -> dict:
     review_replies = review_replies or note_templates
+    if line_form and review_lines is False:
+        review_lines = True
     if review_replies and not replies:
         raise ValueError("同题回查需要用 --reply 指定至少一份回传")
     if outline_review is not False and previous is None:
@@ -335,7 +337,7 @@ def prepare(out: Path, *, study: Path, previous: Path | None = None, runs: tuple
                                briefs=files, replies=replies, versions=versions, brief_forms=brief_forms,
                                outline_review=review, review_lines=review_lines, study_id=study_id,
                                review_replies=review_replies, review_sources=review_sources,
-                               note_templates=note_templates)
+                               note_templates=note_templates, line_form=line_form)
         _save(folder / "research_manifest.json", {
             "schema_version": 1, "study": study_id, "outline": digest(outline), "summary": summary,
             **({"parent": parent_id} if prior is not None else {}),
@@ -355,6 +357,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="配合 --previous 生成改纲说明模板。提供填写后的文件时核对两轮问题和引用的观察")
     parser.add_argument("--review-lines", type=Path, nargs="?", const=True, default=False, metavar="FILE",
                         help="生成逐句清单，或用已填清单整理指定问题及其所有观察，供审阅人回查")
+    parser.add_argument("--line-form", action="store_true",
+                        help="生成逐句清单和离线填写页。与 --review-lines FILE 合用时只列清单指定的问题")
     parser.add_argument("--briefs", action="store_true", help="逐题另存独立调查任务单，不发送、不附已有回答")
     parser.add_argument("--brief-forms", action="store_true", help="生成任务单，每题另附可离线填写并下载回传的网页")
     incoming = parser.add_mutually_exclusive_group()
@@ -383,7 +387,7 @@ def main(argv: list[str] | None = None) -> int:
                           briefs=args.briefs, replies=replies, brief_forms=args.brief_forms,
                           outline_review=args.outline_review, review_lines=args.review_lines,
                           review_replies=args.review_replies, review_sources=args.review_sources,
-                          note_templates=args.note_templates)
+                          note_templates=args.note_templates, line_form=args.line_form)
     except (OSError, ValueError) as exc:
         print(f"写前研究整理未完成。{exc}", file=sys.stderr)
         return 1

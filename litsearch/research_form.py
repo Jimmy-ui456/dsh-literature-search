@@ -76,7 +76,7 @@ _FIELDS = """
 </section>
 <section aria-labelledby="notes">
 <h3 id="notes">2　记录观察</h3>
-<p class="meta">一条观察只对应一个出处和适用条件。不同结果分开填，相同出处也照实写。</p>
+<p class="meta">一条观察只对应一个出处和一组条件。沿用出处时在末尾新增一条，位置、条件、观察和方向请重新核对。</p>
 <div id="entries"></div>
 <div class="actions"><button id="add" type="button">＋ 添加一条观察</button>
 <span id="total" class="meta" role="status"></span></div>
@@ -94,7 +94,9 @@ _FIELDS = """
 
 _END = """
 <option value="context">背景</option><option value="unclear">方向未明</option>
-</select></label></fieldset></article></template>
+</select></label>
+<button type="button" class="again">＋ 沿用出处再记一条</button>
+</fieldset></article></template>
 </section>
 <section aria-labelledby="follow">
 <h3 id="follow">3　判断边界和追问</h3>
@@ -137,6 +139,10 @@ button:hover{border-color:var(--accent)}:focus-visible{outline:3px solid var(--m
 fieldset{min-width:0;padding:0;margin:0;border:0}article{margin:14px 0;border-left:3px solid var(--accent);
   padding:12px 16px 4px;background:var(--soft)}.bar,.actions,.check{display:flex;gap:10px;align-items:center}
 .bar,.actions{flex-wrap:wrap}.bar{justify-content:space-between}.bar button{font-size:14px}.actions{margin-top:14px}
+.again{font-size:14px;margin:0 0 8px}
+/* Let the reader's own resize take precedence over the initial height. */
+@media screen{textarea[name="citation"]:not([style]){field-sizing:content;min-height:4.25rem;
+  max-height:clamp(8rem,36vh,17rem)}}
 .check{min-height:44px;font-weight:400}.check input{width:20px;height:20px;flex-shrink:0;accent-color:var(--accent)}
 #message,[aria-invalid=true]{color:var(--error);border-color:var(--error)}[hidden]{display:none!important}
 #message{font-size:15px;margin:4px 0 12px;font-weight:550}#start{display:none}
@@ -203,16 +209,21 @@ function preparePrintCopy() {
 addEventListener('beforeprint', preparePrintCopy);
 addEventListener('afterprint', clearPrintCopy);
 
+let invalidField = null;
+function clearError() {
+  message.hidden = true;
+  if (!invalidField) return;
+  invalidField.removeAttribute('aria-invalid');
+  invalidField.removeAttribute('aria-describedby');
+  invalidField = null;
+}
+
 function changed() {
   clearPrintCopy();
+  clearError();
   byId('state').textContent = '记录有改动，请核对后重新下载。';
   byId('result').hidden = true;
   byId('json').value = '';
-  message.hidden = true;
-  for (const field of form.querySelectorAll('[aria-invalid]')) {
-    field.removeAttribute('aria-invalid');
-    field.removeAttribute('aria-describedby');
-  }
 }
 
 function updateCount() {
@@ -222,18 +233,26 @@ function updateCount() {
   if (count) gap.checked = false;
 }
 
-function addNote() {
+function addNote(source) {
+  if (source && source.disabled) return;
   if (entries.childElementCount >= 10000) {
+    clearError();
     byId('add').parentElement.after(message);
     message.textContent = '单次最多 10,000 条观察，请分批提交。';
     message.hidden = false;
     return;
+  }
+  let citation = '';
+  if (source) {
+    citation = textValue(source.querySelector('[name="citation"]'), source.getAttribute('aria-label') + ' 的出处和版本');
+    if (!citation) return;
   }
   const row = byId('observation').content.firstElementChild.cloneNode(true);
   const group = row.querySelector('fieldset'), omit = row.querySelector('.omit');
   const number = entries.childElementCount + 1;
   row.querySelector('.ordinal').textContent = '观察 ' + number;
   group.setAttribute('aria-label', '观察 ' + number);
+  row.querySelector('.again').addEventListener('click', () => addNote(group));
   omit.addEventListener('click', () => {
     group.disabled = !group.disabled;
     group.hidden = group.disabled;
@@ -245,10 +264,13 @@ function addNote() {
   entries.append(row);
   updateCount();
   changed();
-  group.querySelector('textarea').focus();
+  group.querySelector('[name="citation"]').value = citation;
+  group.querySelector(citation ? '[name="location"]' : '[name="citation"]').focus();
 }
 
 function invalid(field, text) {
+  clearError();
+  invalidField = field;
   field.closest('label').after(message);
   message.textContent = text;
   message.hidden = false;
@@ -259,23 +281,24 @@ function invalid(field, text) {
   return false;
 }
 
+function textValue(field, label) {
+  const raw = field.value;
+  if (!raw.trim()) return invalid(field, '请填写' + label + '。');
+  if (raw.length > 1000 || Array.from(raw).length > 500) return invalid(field, label + '不能超过 500 字。');
+  if (/[\x00-\x1f\x7f\u0085\u2028\u2029\ud800-\udfff]/u.test(raw)) {
+    return invalid(field, label + '只能填写一行完整文字。');
+  }
+  return raw.trim();
+}
+
 function collect() {
   const reply = {schema_version: 1, point_id: form.dataset.point, brief_id: form.dataset.version, notes: []};
   const fields = [['reader','署名或视角'], ['checked','核对范围'], ['limits','局限'], ['next_question','下一步追问']];
   const notes = [['citation','出处和版本'], ['location','原文位置'], ['conditions','适用条件'],
                  ['finding','实际观察'], ['stance','方向']];
-  function read(item, key, label, field) {
-    const raw = field.value;
-    if (!raw.trim()) return invalid(field, '请填写' + label + '。');
-    if (raw.length > 1000 || Array.from(raw).length > 500) return invalid(field, label + '不能超过 500 字。');
-    if (/[\x00-\x1f\x7f\u0085\u2028\u2029\ud800-\udfff]/u.test(raw)) {
-      return invalid(field, label + '只能填写一行完整文字。');
-    }
-    item[key] = raw.trim();
-    return true;
-  }
   for (const [key, title] of fields.slice(0, 2)) {
-    if (!read(reply, key, title, byId(key))) return null;
+    reply[key] = textValue(byId(key), title);
+    if (!reply[key]) return null;
   }
   const groups = active();
   if (!groups.length && !gap.checked) {
@@ -285,12 +308,14 @@ function collect() {
     const note = {};
     for (const [key, title] of notes) {
       const field = block.querySelector('[name="' + key + '"]');
-      if (!read(note, key, block.getAttribute('aria-label') + ' 的' + title, field)) return null;
+      note[key] = textValue(field, block.getAttribute('aria-label') + ' 的' + title);
+      if (!note[key]) return null;
     }
     reply.notes.push(note);
   }
   for (const [key, title] of fields.slice(2)) {
-    if (!read(reply, key, title, byId(key))) return null;
+    reply[key] = textValue(byId(key), title);
+    if (!reply[key]) return null;
   }
   return JSON.stringify(reply, null, 2) + '\n';
 }
@@ -337,7 +362,7 @@ function exportReply(download) {
 form.addEventListener('submit', event => event.preventDefault());
 form.addEventListener('input', changed);
 byId('start').addEventListener('click', () => byId('reader').focus());
-byId('add').addEventListener('click', addNote);
+byId('add').addEventListener('click', () => addNote());
 byId('preview').addEventListener('click', () => exportReply(false));
 byId('download').addEventListener('click', () => exportReply(true));
 updateCount();
